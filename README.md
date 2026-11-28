@@ -39,3 +39,11 @@ pnpm run site
 2. 縮圖放到 `site/thumbs/<slug>.png`（建議橫向，約 16:10）。
 3. 在 `site/catalog.json` 加一筆：`title`、`audience`、`learns`、`summary`、`tags`、`thumb`、`href`、`kind`、`source`。
 4. 推上 `main` 後，Pages 會重新發布。
+
+## 技術選擇：要不要用 Phaser
+
+Cyclone 2026-11-28 定：**動作型的數學小遊戲可以用 [Phaser](https://phaser.io/)**，例如數線跳躍、接住正確答案、迷宮收集。計算、填空、排序這類題目照舊用一般網頁元件做（觸控與報讀較好），不需要 Phaser。
+
+- 對錯交給 `udl-content-spec` 的判分，遊戲只負責畫面與操作，之後才能照「自帶畫面的活動」契約（`mount()`＋作答事件）掛進 udl-learning 平台。
+- 計時、比反應的玩法要能關掉或不限時；支援 `prefers-reduced-motion`。
+- 套件用 pnpm 安裝並鎖版本。平台端的對應規劃在 udl-learning `docs/blueprint.md` §6「未來副本」。
