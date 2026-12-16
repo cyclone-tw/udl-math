@@ -3,12 +3,14 @@
 import { formatQuestion, speechText } from './questions.js';
 import { createRun, buildHintCells, TRAIN_LENGTH } from './game.js';
 import { loadSettings, saveSettings, loadRecords, addRecord } from './storage.js';
+import { attachHold, defaultGroup as holdGroup, isActivateKey } from './hold.js';
+import { shareInfo, LOCAL_NOTE } from './share-url.js';
+import { buildQr, qrToSvg } from './qr.js';
+import { createAnswerLock } from './answer-lock.js';
 
-const HOLD_MS = 2000;   // 齒輪長按多久才開設定
 const MOVE_MS = 450;    // 車廂開過去掛上的動畫（≤ 0.6 秒）
 const SHAKE_MS = 500;   // 點錯時輕搖（≤ 0.6 秒）
 const ENTER_MS = 300;   // 換題時車廂進場（與 style.css 的 enter 相同）
-const RING_LENGTH = 226.2; // 進度圈周長（r=36）
 
 const $ = (id) => document.getElementById(id);
 const els = {
@@ -22,7 +24,15 @@ const els = {
   stationScore: $('station-score'),
   again: $('again'),
   gear: $('gear'),
-  ring: $('gear-ring'),
+  gearRing: $('gear-ring'),
+  qrBtn: $('qr-btn'),
+  qrRing: $('qr-ring'),
+  qrOverlay: $('qr-overlay'),
+  qrClose: $('qr-close'),
+  qrImg: $('qr-img'),
+  qrUrl: $('qr-url'),
+  qrLocal: $('qr-local'),
+  qrFail: $('qr-fail'),
   replay: $('replay'),
   settings: $('settings'),
   settingsClose: $('settings-close'),
@@ -39,6 +49,7 @@ let settings = loadSettings();
 if (!speechSupported) settings.speak = false;
 
 let run = null;
+const answerLock = createAnswerLock(); // 答對換題後的 0.3 秒不接受選答
 let slots = [];
 let timers = new Set();
 
@@ -104,6 +115,7 @@ function buildSlots() {
 
 function startRun() {
   clearTimers();
+  answerLock.reset(); // 新的一班第一題不鎖，「再開一班」後馬上可以點
   cancelSpeech();
   run = createRun(settings);
   buildSlots();
@@ -188,7 +200,7 @@ function showHint(q) {
 els.choices.addEventListener('click', (event) => {
   const car = event.target.closest('.car');
   // 搖動中的點擊照常計算（第二次點錯就要出提示）；只有正在飛過去的那節不接受點選
-  if (!car || !run || car.classList.contains('flying')) return;
+  if (!car || !run || car.classList.contains('flying') || answerLock.isLocked()) return;
   // 進場動畫（換題那 0.3 秒）不能和搖動、飛行、淡出同時存在：一互動就先拿掉
   els.choices.classList.remove('enter');
   const result = run.pick(Number(car.dataset.value));
@@ -198,6 +210,11 @@ els.choices.addEventListener('click', (event) => {
   } else if (result.type === 'correct' || result.type === 'arrived') {
     hitchCar(car, result.type === 'arrived');
   }
+});
+
+// 鍵盤焦點在車廂上時，按住 Enter／空白鍵送出的重複事件不能一直算成選答
+els.choices.addEventListener('keydown', (event) => {
+  if (isActivateKey(event) && event.repeat) event.preventDefault();
 });
 
 const shakeTimers = new WeakMap();
@@ -219,8 +236,12 @@ function hitchCar(car, arrived) {
   const finish = () => {
     slot.classList.add('filled', colorClass);
     slot.querySelector('.slot-num').textContent = value;
-    if (arrived) arrive();
-    else showNextQuestion();
+    if (arrived) {
+      arrive();
+    } else {
+      answerLock.lock(); // 連點答對的車廂時，第二下不能落到新題的車廂上（減少動態時換題是立刻的）
+      showNextQuestion();
+    }
   };
 
   if (reduceMotion()) {
@@ -260,70 +281,85 @@ function arrive() {
 els.again.addEventListener('click', startRun);
 els.replay.addEventListener('click', speakQuestion);
 
-/* ---------- 齒輪：長按 2 秒才開設定 ---------- */
+/* ---------- 視窗（設定、QR Code）：同一時間最多開一個 ---------- */
 
-let hold = null; // { start, raf }
+// 哪個視窗開著、什麼時候開的：都放在這兩個變數，不看畫面上的 class 或 hidden
+let openName = null; // null | 'settings' | 'qr'
+let openedAt = 0;
 
-function setRing(progress) {
-  // 減少動態時，進度圈改成一格一格（四段）跳，不連續滑動
-  const shown = reduceMotion() ? Math.floor(progress * 4) / 4 : progress;
-  els.ring.style.strokeDashoffset = String(RING_LENGTH * (1 - shown));
+const overlays = {
+  settings: {
+    el: els.settings,
+    closeBtn: els.settingsClose,
+    trigger: els.gear,
+    onOpen: () => openSettingsContent(),
+    onClose: () => closeSettingsContent(),
+  },
+  qr: {
+    el: els.qrOverlay,
+    closeBtn: els.qrClose,
+    trigger: els.qrBtn,
+    onOpen: () => openQrContent(),
+    onClose: () => {}, // 只是看一眼：不碰題目、進度、紀錄，也不重念題目
+  },
+};
+
+function openOverlay(name) {
+  if (openName) return; // 兩指同時長按也只會開一個
+  const o = overlays[name];
+  openName = name;
+  openedAt = performance.now();
+  o.onOpen();
+  o.el.hidden = false;
+  o.closeBtn.focus({ preventScroll: true });
 }
 
-function startHold() {
-  if (hold || !els.settings.hidden) return;
-  hold = { start: performance.now(), raf: 0 };
-  const tick = (now) => {
-    if (!hold) return;
-    const progress = Math.min(1, (now - hold.start) / HOLD_MS);
-    setRing(progress);
-    if (progress >= 1) {
-      cancelHold();
-      openSettings();
-    } else {
-      hold.raf = requestAnimationFrame(tick);
-    }
-  };
-  hold.raf = requestAnimationFrame(tick);
+function closeOverlay() {
+  if (!openName) return;
+  const o = overlays[openName];
+  openName = null;
+  o.el.hidden = true;
+  o.trigger.focus({ preventScroll: true }); // 焦點回到打開它的那顆按鈕
+  o.onClose();
 }
 
-function cancelHold() {
-  if (hold) cancelAnimationFrame(hold.raf);
-  hold = null;
-  setRing(0);
+for (const [name, o] of Object.entries(overlays)) {
+  o.closeBtn.addEventListener('click', () => {
+    if (openName !== name || performance.now() - openedAt < 400) return; // 長按放開那一下不要誤點到「關閉」
+    closeOverlay();
+  });
 }
 
-els.gear.addEventListener('pointerdown', (event) => {
-  if (event.pointerType === 'mouse' && event.button !== 0) return;
-  try {
-    els.gear.setPointerCapture(event.pointerId);
-  } catch {
-    /* 沒有 pointer capture 也能用 */
-  }
-  startHold();
-});
-['pointerup', 'pointercancel', 'lostpointercapture'].forEach((name) => els.gear.addEventListener(name, cancelHold));
-els.gear.addEventListener('contextmenu', (event) => event.preventDefault());
-// 鍵盤：按住 Enter／空白鍵 2 秒（按鍵重複送出的事件不重新計時）。
-// keyHeld：長按的那次按鍵還沒放開。設定打開後焦點會移到「關閉」，這次按鍵的重複事件和放開都不能算成按下「關閉」。
-let keyHeld = false;
-const isActivateKey = (event) => event.key === 'Enter' || event.key === ' ';
-els.gear.addEventListener('keydown', (event) => {
-  if (isActivateKey(event) && !event.repeat) {
-    event.preventDefault();
-    keyHeld = true;
-    startHold();
-  }
-});
+// 齒輪、QR 按鈕：同一個長按函式（hold.js），各自接上自己的進度圈和要開的視窗
+const holdCommon = { reduceMotion, canStart: () => openName === null };
+attachHold(els.gear, { ...holdCommon, ring: els.gearRing, onComplete: () => openOverlay('settings') });
+attachHold(els.qrBtn, { ...holdCommon, ring: els.qrRing, onComplete: () => openOverlay('qr') });
+
+// 鍵盤長按的那次按鍵：視窗打開後它的重複事件和放開都不能算成按下「關閉」
 document.addEventListener('keyup', (event) => {
   if (!isActivateKey(event)) return;
-  if (keyHeld && !els.settings.hidden) event.preventDefault(); // 空白鍵的點擊發生在放開那一下
-  keyHeld = false;
+  if (holdGroup.keyHeld && openName) event.preventDefault(); // 空白鍵的點擊發生在放開那一下
+  holdGroup.keyHeld = false;
 });
-els.gear.addEventListener('keyup', (event) => {
-  if (event.key === 'Enter' || event.key === ' ') cancelHold();
-});
-els.gear.addEventListener('blur', cancelHold);
+
+/* ---------- QR Code 視窗 ---------- */
+
+function openQrContent() {
+  const { url, isLocal } = shareInfo(window.location.href);
+  els.qrUrl.textContent = url;
+  els.qrLocal.textContent = LOCAL_NOTE;
+  els.qrLocal.hidden = !isLocal;
+  let svg = '';
+  try {
+    svg = qrToSvg(buildQr(url));
+  } catch {
+    svg = ''; // 網址太長塞不進 QR Code：只顯示文字網址
+  }
+  els.qrImg.innerHTML = svg;
+  els.qrImg.hidden = svg === '';
+  els.qrFail.hidden = svg !== '';
+  els.qrImg.setAttribute('aria-label', `QR Code，掃描後會打開 ${url}`);
+}
 
 /* ---------- 設定畫面 ---------- */
 
@@ -336,7 +372,6 @@ const OPTION_DEFS = [
 const RESTART_KEYS = ['range', 'ops', 'choices'];
 
 let snapshot = null;
-let openedAt = 0;
 
 function renderOptions() {
   els.opts.replaceChildren();
@@ -404,23 +439,17 @@ function renderRecords() {
   els.records.replaceChildren(table);
 }
 
-function openSettings() {
+function openSettingsContent() {
   snapshot = { ...settings };
-  openedAt = performance.now();
   cancelSpeech();
   renderOptions();
   renderRecords();
-  els.settings.hidden = false;
-  els.settingsClose.focus({ preventScroll: true });
 }
 
-function closeSettings() {
-  if (els.settings.hidden) return;
-  els.settings.hidden = true;
+function closeSettingsContent() {
   const changed = RESTART_KEYS.some((key) => settings[key] !== snapshot[key]);
   const speakTurnedOn = settings.speak && !snapshot.speak;
   snapshot = null;
-  els.gear.focus({ preventScroll: true });
   if (changed) {
     startRun(); // 改了範圍、題型或車廂數：重新開一班（新題目出現時會自己念）
   } else if (speakTurnedOn) {
@@ -429,7 +458,7 @@ function closeSettings() {
 }
 
 els.opts.addEventListener('click', (event) => {
-  if (performance.now() - openedAt < 400) return; // 長按放開那一下不要誤點到設定按鈕
+  if (openName !== 'settings' || performance.now() - openedAt < 400) return; // 長按放開那一下不要誤點到設定按鈕
   const button = event.target.closest('button[data-key]');
   if (!button) return;
   const def = OPTION_DEFS.find((d) => d.key === button.dataset.key);
@@ -442,24 +471,19 @@ els.opts.addEventListener('click', (event) => {
   if (focused) focused.focus({ preventScroll: true });
 });
 
-els.settingsClose.addEventListener('click', () => {
-  if (performance.now() - openedAt < 400) return;
-  closeSettings();
-});
-
 document.addEventListener('keydown', (event) => {
-  if (els.settings.hidden) return;
-  if (isActivateKey(event) && (event.repeat || keyHeld)) {
+  if (!openName) return;
+  if (isActivateKey(event) && (event.repeat || holdGroup.keyHeld)) {
     event.preventDefault(); // 按住不放的重複按鍵不能點到按鈕；放開再按才算
     return;
   }
   if (event.key === 'Escape') {
-    closeSettings();
+    closeOverlay();
     return;
   }
   if (event.key === 'Tab') {
-    // 設定開著時，Tab 只在設定畫面裡繞
-    const focusable = [...els.settings.querySelectorAll('button')];
+    // 視窗開著時，Tab 只在視窗裡繞
+    const focusable = [...overlays[openName].el.querySelectorAll('button')];
     const first = focusable[0];
     const last = focusable[focusable.length - 1];
     if (event.shiftKey && document.activeElement === first) {
@@ -475,5 +499,4 @@ document.addEventListener('keydown', (event) => {
 /* ---------- 開始 ---------- */
 
 updateReplayButton();
-setRing(0);
 startRun();

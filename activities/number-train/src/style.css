@@ -18,9 +18,11 @@
   --car-1: #8fe3b5;
   --car-2: #a9c8ff;
   --gap: 16px;
+  --note-bg: #fff1c2;     /* 「這是本機網址」的底色（深色字） */
   --train-h: clamp(128px, calc(var(--u) * 21), 190px);
   --hint-h: clamp(98px, calc(var(--u) * 14.5), 136px);
   --cell: clamp(30px, calc(var(--u) * 4.9), 44px);
+  --qr-size: clamp(240px, calc(var(--u) * 46), 420px); /* QR 圖邊長：不小於 240px，矮螢幕跟著縮但放得進視窗 */
   --engine-w: clamp(330px, 40vw, 470px);
   /* 題目字級：不小於 48px；也不能大到「20 − 20 = ?」（約 5.9 個字寬）超出銘牌（車頭寬 − 左右邊距與外框約 74px） */
   --q-size: clamp(48px, min(calc(var(--u) * 7.6), 5.6vw, calc((var(--engine-w) - 74px) / 5.9)), 82px);
@@ -108,7 +110,8 @@ button {
 .spacer { flex: 1; }
 .gear-note { font-size: 20px; color: var(--ink-soft); }
 
-.gear {
+/* 長按才會打開的按鈕（設定齒輪、QR Code）共用 */
+.hold-btn {
   position: relative;
   flex: none;
   width: 88px;
@@ -120,11 +123,13 @@ button {
   touch-action: none;                    /* 長按期間手指不會被瀏覽器接走 */
   -webkit-touch-callout: none;
 }
-.gear svg { position: absolute; inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); }
+.hold-btn svg { position: absolute; inset: -4px; width: calc(100% + 8px); height: calc(100% + 8px); }
 .ring-track { fill: none; stroke: #d3dbea; stroke-width: 7; }
 .ring { fill: none; stroke: var(--accent); stroke-width: 7; stroke-linecap: round; stroke-dasharray: 226.2; stroke-dashoffset: 226.2; }
 .gear-icon circle { stroke: var(--ink-soft); }
 .gear-icon rect { fill: var(--ink-soft); }
+.qr-icon rect { fill: var(--ink-soft); }
+.qr-icon rect.f { fill: none; stroke: var(--ink-soft); stroke-width: 4; }
 
 /* ---------- 火車 ---------- */
 .train {
@@ -422,6 +427,39 @@ button {
 .records table { width: 100%; border-collapse: collapse; font-size: 19px; font-variant-numeric: tabular-nums; }
 .records th { text-align: left; font-size: 17px; color: var(--ink-soft); padding: 2px 4px 6px; border-bottom: 3px solid var(--ink); white-space: nowrap; }
 .records td { padding: 6px 4px; border-bottom: 2px solid #d3dbea; white-space: nowrap; }
+/* ---------- QR Code 視窗 ---------- */
+.qr-dialog { width: min(920px, 100%); }
+.qr-body { display: flex; gap: 28px; align-items: center; }
+.qr-img {
+  flex: none;
+  width: var(--qr-size);
+  height: var(--qr-size);
+  border: 2px solid #d3dbea;
+  background: #ffffff;
+}
+.qr-img svg { display: block; width: 100%; height: 100%; }
+.qr-info { flex: 1; min-width: 0; }
+.qr-caption { margin: 0 0 10px; font-size: 24px; color: var(--ink-soft); line-height: 1.35; }
+.qr-url {
+  margin: 0 0 12px;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.qr-local, .qr-fail {
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.35;
+  background: var(--note-bg);
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+}
 .records .empty { font-size: 22px; color: var(--ink-soft); margin: 12px 0; }
 
 /* ---------- 減少動態：不播任何動畫 ---------- */

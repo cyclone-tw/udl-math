@@ -19,8 +19,25 @@
       </svg>
     </button>
     <div class="spacer"></div>
-    <span class="gear-note">老師設定：長按 2 秒</span>
-    <button id="gear" class="gear" type="button" aria-label="設定（長按 2 秒才會打開）">
+    <span class="gear-note">老師功能：長按 2 秒</span>
+    <button id="qr-btn" class="hold-btn" type="button" aria-label="顯示 QR Code，長按 2 秒" aria-haspopup="dialog">
+      <svg viewBox="0 0 88 88" aria-hidden="true" focusable="false">
+        <circle class="ring-track" cx="44" cy="44" r="36"/>
+        <circle class="ring" id="qr-ring" cx="44" cy="44" r="36" transform="rotate(-90 44 44)"/>
+        <g class="qr-icon">
+          <rect class="f" x="26" y="26" width="16" height="16" rx="2"/>
+          <rect class="f" x="46" y="26" width="16" height="16" rx="2"/>
+          <rect class="f" x="26" y="46" width="16" height="16" rx="2"/>
+          <rect x="31" y="31" width="6" height="6"/>
+          <rect x="51" y="31" width="6" height="6"/>
+          <rect x="31" y="51" width="6" height="6"/>
+          <rect x="47" y="47" width="7" height="7"/>
+          <rect x="57" y="57" width="7" height="7"/>
+          <rect x="57" y="47" width="5" height="5"/>
+        </g>
+      </svg>
+    </button>
+    <button id="gear" class="hold-btn gear" type="button" aria-label="設定（長按 2 秒才會打開）" aria-haspopup="dialog">
       <svg viewBox="0 0 88 88" aria-hidden="true">
         <circle class="ring-track" cx="44" cy="44" r="36"/>
         <circle class="ring" id="gear-ring" cx="44" cy="44" r="36" transform="rotate(-90 44 44)"/>
@@ -67,6 +84,24 @@
     <p class="station-score" id="station-score">一次就選對 <strong>0</strong> 題</p>
     <button id="again" class="btn primary huge" type="button">再開一班</button>
   </section>
+
+  <div class="overlay" id="qr-overlay" hidden>
+    <div class="dialog qr-dialog" role="dialog" aria-modal="true" aria-labelledby="qr-title">
+      <div class="dialog-head">
+        <h2 id="qr-title">掃描 QR Code</h2>
+        <button id="qr-close" class="btn primary" type="button">關閉</button>
+      </div>
+      <div class="qr-body">
+        <div class="qr-img" id="qr-img" role="img" aria-label="QR Code"></div>
+        <div class="qr-info">
+          <p class="qr-caption">用手機或平板的相機掃一掃，就能打開這個網頁：</p>
+          <p class="qr-url" id="qr-url"></p>
+          <p class="qr-local" id="qr-local" hidden></p>
+          <p class="qr-fail" id="qr-fail" hidden>網址太長，畫不出 QR Code。請直接輸入上面的網址。</p>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <div class="overlay" id="settings" hidden>
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
