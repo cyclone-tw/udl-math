@@ -37,6 +37,18 @@
       "kind": "static",
       "source": "activities/ones-mental",
       "tags": ["減法", "特教", "心算"]
+    },
+    {
+      "slug": "number-train",
+      "title": "數字小火車：20 以內加減法",
+      "audience": "國小低年級；特教班、注意力較短或還在數數的學生也可",
+      "learns": "10 以內、20 以內加法與減法，用十格框數點",
+      "summary": "火車頭上有一題算式，點寫著答案的車廂把它掛上去，掛滿 10 節就到站。點錯只會輕輕搖，錯兩次出現十格框提示。老師長按齒輪 2 秒可改範圍、題型、車廂數與朗讀。",
+      "thumb": "thumbs/number-train.png",
+      "href": "play/number-train/",
+      "kind": "static",
+      "source": "activities/number-train",
+      "tags": ["加法", "減法", "特教"]
     }
   ]
 }

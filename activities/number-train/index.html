@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<title>數字小火車</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='9' width='26' height='15' rx='5' fill='%232a9d8f' stroke='%231b2540' stroke-width='2'/%3E%3Ccircle cx='10' cy='26' r='3' fill='%231b2540'/%3E%3Ccircle cx='22' cy='26' r='3' fill='%231b2540'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="src/style.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <h1 class="title">數字小火車</h1>
+    <button id="replay" class="btn icon-btn" type="button" hidden aria-label="再聽一次題目">
+      <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true">
+        <path d="M8 19h8l10-8v26l-10-8H8z" fill="currentColor"/>
+        <path d="M32 17c3 4 3 10 0 14M37 12c6 7 6 17 0 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+      </svg>
+    </button>
+    <div class="spacer"></div>
+    <span class="gear-note">老師設定：長按 2 秒</span>
+    <button id="gear" class="gear" type="button" aria-label="設定（長按 2 秒才會打開）">
+      <svg viewBox="0 0 88 88" aria-hidden="true">
+        <circle class="ring-track" cx="44" cy="44" r="36"/>
+        <circle class="ring" id="gear-ring" cx="44" cy="44" r="36" transform="rotate(-90 44 44)"/>
+        <g class="gear-icon" transform="translate(44 44)">
+          <circle r="13" fill="none" stroke-width="8"/>
+          <g>
+            <rect x="-4.5" y="-27" width="9" height="12" rx="2"/>
+            <rect x="-4.5" y="-27" width="9" height="12" rx="2" transform="rotate(45)"/>
+            <rect x="-4.5" y="-27" width="9" height="12" rx="2" transform="rotate(90)"/>
+            <rect x="-4.5" y="-27" width="9" height="12" rx="2" transform="rotate(135)"/>
+            <rect x="-4.5" y="-27" width="9" height="12" rx="2" transform="rotate(180)"/>
+            <rect x="-4.5" y="-27" width="9" height="12" rx="2" transform="rotate(225)"/>
+            <rect x="-4.5" y="-27" width="9" height="12" rx="2" transform="rotate(270)"/>
+            <rect x="-4.5" y="-27" width="9" height="12" rx="2" transform="rotate(315)"/>
+          </g>
+        </g>
+      </svg>
+    </button>
+  </header>
+
+  <section class="train" aria-label="火車">
+    <div class="engine">
+      <span class="chimney" aria-hidden="true"></span>
+      <div class="engine-body" aria-hidden="true">
+        <span class="lamp"></span>
+      </div>
+      <div class="plate" id="plate" aria-hidden="true">7 + 5 = ?</div>
+      <span class="wheel e1" aria-hidden="true"></span>
+      <span class="wheel e2" aria-hidden="true"></span>
+      <span class="wheel e3" aria-hidden="true"></span>
+    </div>
+    <div class="wagons" id="wagons" aria-hidden="true"></div>
+    <!-- 給螢幕報讀器：換題時念出題目（畫面上的算式 aria-hidden，避免念兩次） -->
+    <p class="sr-only" id="sr-question" aria-live="polite"></p>
+  </section>
+
+  <div class="stage" id="stage">
+    <section class="hint is-empty" id="hint" aria-label="提示：數一數圓點"></section>
+    <main class="choices" id="choices" aria-label="選一節車廂"></main>
+  </div>
+
+  <section class="station" id="station" hidden>
+    <h2 class="station-title">到站了！</h2>
+    <p class="station-score" id="station-score">一次就選對 <strong>0</strong> 題</p>
+    <button id="again" class="btn primary huge" type="button">再開一班</button>
+  </section>
+
+  <div class="overlay" id="settings" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="dialog-head">
+        <h2 id="settings-title">老師設定</h2>
+        <button id="settings-close" class="btn primary" type="button">關閉</button>
+      </div>
+      <div class="dialog-body">
+        <div class="opts" id="opts"></div>
+        <div class="records">
+          <h3>最近 10 趟</h3>
+          <div id="records"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<noscript><p style="padding:24px;font-size:28px">請開啟 JavaScript 才能玩數字小火車。</p></noscript>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
