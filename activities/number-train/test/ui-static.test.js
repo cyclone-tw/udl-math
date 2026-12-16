@@ -241,3 +241,16 @@ test('連點：點車廂會先看鎖定；只在答對換下一題時鎖，到�
   // 鎖定與否由 answerLock.isLocked() 決定；不能拿 class 當鎖（點擊守衛那一行本來就同時看 flying 的 class，那是另一件事）
   assert.ok(!lockLines.some((l) => /classList\.(add|toggle)\([^)]*lock/i.test(l)), '鎖定狀態不靠 class');
 });
+
+// ---- 第五輪（#33）：到站那一下的連點／按住的 Enter 不能直接按到「再開一班」----
+
+test('到站：arrive 會鎖「再開一班」，點擊先看鎖，重複的按鍵被擋；startRun 解鎖', () => {
+  const st = Number(mainJs.match(/const STATION_LOCK_MS = (\d+)/)[1]);
+  assert.ok(st >= 400 && st <= 800, `STATION_LOCK_MS=${st}`);
+  assert.match(mainJs, /const stationLock = createAnswerLock\(\{ lockMs: STATION_LOCK_MS \}\)/);
+  assert.match(mainJs.match(/function arrive\(\) {[\s\S]*?\n}/)[0], /stationLock\.lock\(\)/);
+  const click = mainJs.match(/els\.again\.addEventListener\('click'[\s\S]*?\n}\);/)[0];
+  assert.match(click, /if \(stationLock\.isLocked\(\)\) return;[\s\S]*startRun\(\)/);
+  assert.match(mainJs, /els\.again\.addEventListener\('keydown'[\s\S]*event\.repeat[\s\S]*preventDefault/);
+  assert.match(mainJs.match(/function startRun\(\) {[\s\S]*?\n}/)[0], /stationLock\.reset\(\)/);
+});

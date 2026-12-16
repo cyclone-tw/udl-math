@@ -10,6 +10,7 @@ import { createAnswerLock } from './answer-lock.js';
 
 const MOVE_MS = 450;    // 車廂開過去掛上的動畫（≤ 0.6 秒）
 const SHAKE_MS = 500;   // 點錯時輕搖（≤ 0.6 秒）
+const STATION_LOCK_MS = 500; // 到站畫面剛出現時，保護「再開一班」不被連點或按住的按鍵按到
 const ENTER_MS = 300;   // 換題時車廂進場（與 style.css 的 enter 相同）
 
 const $ = (id) => document.getElementById(id);
@@ -50,6 +51,8 @@ if (!speechSupported) settings.speak = false;
 
 let run = null;
 const answerLock = createAnswerLock(); // 答對換題後的 0.3 秒不接受選答
+// 到站後的 0.5 秒「再開一班」不接受點擊：答第 10 題的連點、按住的 Enter 會落在剛出現的按鈕上
+const stationLock = createAnswerLock({ lockMs: STATION_LOCK_MS });
 let slots = [];
 let timers = new Set();
 
@@ -116,6 +119,7 @@ function buildSlots() {
 function startRun() {
   clearTimers();
   answerLock.reset(); // 新的一班第一題不鎖，「再開一班」後馬上可以點
+  stationLock.reset();
   cancelSpeech();
   run = createRun(settings);
   buildSlots();
@@ -267,6 +271,7 @@ function hitchCar(car, arrived) {
 /* ---------- 到站 ---------- */
 
 function arrive() {
+  stationLock.lock();
   addRecord(run.record());
   cancelSpeech();
   els.plate.textContent = '到站';
@@ -278,7 +283,14 @@ function arrive() {
   els.again.focus({ preventScroll: true });
 }
 
-els.again.addEventListener('click', startRun);
+els.again.addEventListener('click', () => {
+  if (stationLock.isLocked()) return; // 剛到站：連點的第二下或重複的按鍵不能直接重開
+  startRun();
+});
+// 按住 Enter／空白鍵答第 10 題：焦點會移到「再開一班」，重複的按鍵不能按到它；放開後重新按才算
+els.again.addEventListener('keydown', (event) => {
+  if (isActivateKey(event) && event.repeat) event.preventDefault();
+});
 els.replay.addEventListener('click', speakQuestion);
 
 /* ---------- 視窗（設定、QR Code）：同一時間最多開一個 ---------- */

@@ -36,3 +36,17 @@ test('reset（再開一班、改設定重開）立刻解鎖；再鎖一次會重
   t = 250 + LOCK_MS;
   assert.equal(lock.isLocked(), false);
 });
+
+test('可以另外建一個鎖（到站用 500ms）：兩個鎖互不影響', () => {
+  let t = 0;
+  const answer = createAnswerLock({ now: () => t });
+  const station = createAnswerLock({ lockMs: 500, now: () => t });
+  station.lock();
+  assert.equal(answer.isLocked(), false);
+  t = LOCK_MS + 1;
+  assert.equal(station.isLocked(), true, '300ms 後到站鎖仍鎖著');
+  t = 499;
+  assert.equal(station.isLocked(), true);
+  t = 500;
+  assert.equal(station.isLocked(), false);
+});
