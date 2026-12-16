@@ -55,6 +55,13 @@ export function normalizeConfig(config = {}) {
   };
 }
 
+/** 某範圍、題型下所有合法題目（[{op,a,b}]）。測試和量測用，出題也是從同一份池子抽。 */
+export function listQuestions(range, ops = 'mix') {
+  const r = RANGES.includes(range) ? range : DEFAULTS.range;
+  const kinds = ops === 'add' ? ['add'] : ops === 'sub' ? ['sub'] : ['add', 'sub'];
+  return kinds.flatMap((op) => pairsFor(op, r).map(([a, b]) => ({ op, a, b })));
+}
+
 export function isSameQuestion(x, y) {
   return Boolean(x && y) && x.op === y.op && x.a === y.a && x.b === y.b;
 }

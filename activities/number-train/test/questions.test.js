@@ -7,6 +7,7 @@ import {
   speechText,
   isSameQuestion,
   normalizeConfig,
+  listQuestions,
 } from '../src/questions.js';
 
 const RANGES = [10, 20];
@@ -178,4 +179,20 @@ test('算式與朗讀文字格式', () => {
   assert.equal(formatQuestion({ op: 'sub', a: 12, b: 4 }), '12 − 4 = ?');
   assert.equal(speechText({ op: 'add', a: 7, b: 5 }), '7 加 5 等於多少');
   assert.equal(speechText({ op: 'sub', a: 12, b: 4 }), '12 減 4 等於多少');
+});
+
+test('listQuestions：列出所有合法題目，數量正確，而且出題只會從這份清單裡來', () => {
+  assert.equal(listQuestions(10, 'add').length, 45);
+  assert.equal(listQuestions(10, 'sub').length, 55);
+  assert.equal(listQuestions(20, 'add').length, 190);
+  assert.equal(listQuestions(20, 'sub').length, 210);
+  assert.equal(listQuestions(20, 'mix').length, 400);
+  assert.ok(listQuestions(20, 'sub').some((q) => q.a === 20 && q.b === 20), '20 − 20 是合法題目');
+  for (const range of RANGES) {
+    const keys = new Set(listQuestions(range, 'mix').map((q) => `${q.op}:${q.a}:${q.b}`));
+    for (let i = 0; i < 2000; i++) {
+      const q = createQuestion({ range, ops: 'mix', choices: 3 });
+      assert.ok(keys.has(`${q.op}:${q.a}:${q.b}`), `${q.a} ${q.op} ${q.b} 不在清單內`);
+    }
+  }
 });

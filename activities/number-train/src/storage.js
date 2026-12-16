@@ -18,7 +18,7 @@ const OPS_VALUES = ['add', 'sub', 'mix'];
 const CHOICE_VALUES = [2, 3];
 const MAX_COUNT = 999;
 
-// localStorage 不能用時，這一次開著的頁面內還是記得住（重新整理就沒了）。
+// localStorage 不能用或寫不進去（容量滿）時，這一次開著的頁面內還是記得住（重新整理就沒了）。
 const memory = new Map();
 
 /** 測試用：清掉記憶體備援。 */
@@ -36,6 +36,9 @@ function resolveStorage(storage) {
 }
 
 function readRaw(key, storage) {
+  // 這一頁寫入失敗（容量滿等）而留在記憶體的值優先：localStorage 裡的是舊資料。
+  // 寫入成功時會把記憶體那份刪掉，所以正常情況不會走到這裡。
+  if (memory.has(key)) return memory.get(key);
   const store = resolveStorage(storage);
   if (!store) return memory.has(key) ? memory.get(key) : null;
   try {

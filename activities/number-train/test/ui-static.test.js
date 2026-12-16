@@ -152,3 +152,41 @@ test('無障礙：#plate 不在沒有 role 的 div 上用 aria-label；題目文
     assert.ok(ok, `<${m[1]}> 用了 aria-label 但沒有角色：${m[0]}`);
   }
 });
+
+// ---- 外部審查第一輪（#21）----
+
+test('第 2 條：搖動中的點擊照常計算，只有「正在飛」的車廂不接受點選', () => {
+  const handler = mainJs.match(/els\.choices\.addEventListener\('click'[\s\S]*?\n}\);/)[0];
+  const guard = handler.match(/if \(!car[^\n]*\) return;/)[0];
+  assert.ok(!/shake/.test(guard), `點擊不能因為還在搖動就被吃掉：${guard}`);
+  assert.match(guard, /flying/);
+  // 還在搖時又點錯：重新搖（先移除再加回），計時重算
+  const shake = mainJs.match(/function shakeCar\(car\) {[\s\S]*?\n}/)[0];
+  assert.match(shake, /classList\.remove\('shake'\)[\s\S]*offsetWidth[\s\S]*classList\.add\('shake'\)/);
+  assert.match(shake, /cancelLater/);
+});
+
+test('第 3 條：按住 Enter／空白鍵長按齒輪，設定打開後重複的按鍵不能點到「關閉」', () => {
+  assert.match(mainJs, /let keyHeld = false/);
+  const keydown = mainJs.match(/document\.addEventListener\('keydown'[\s\S]*?\n}\);/)[0];
+  assert.match(keydown, /isActivateKey\(event\) && \(event\.repeat \|\| keyHeld\)[\s\S]*preventDefault/);
+  assert.match(mainJs, /document\.addEventListener\('keyup'[\s\S]*keyHeld[\s\S]*preventDefault/);
+});
+
+test('第 4 條：題目字級受車頭寬度限制（最長的「20 − 20 = ?」放得進銘牌），仍不小於 48px', () => {
+  const qsize = css.match(/--q-size:\s*([^;]+);/)[1];
+  assert.match(qsize, /^clamp\(48px,/);
+  assert.match(qsize, /var\(--engine-w\)/);
+  assert.match(css, /\.engine\s*{[^}]*width:\s*var\(--engine-w\)/);
+});
+
+test('第 5 條：用 env(safe-area-inset-*) 留安全邊距（iPad 橫放的 home indicator），並有不支援時的備用值', () => {
+  const app = css.match(/#app\s*{([^}]*)}/)[1];
+  for (const side of ['top', 'right', 'bottom', 'left']) {
+    assert.match(app, new RegExp(`env\\(safe-area-inset-${side}\\)`), `#app 缺 ${side}`);
+  }
+  assert.ok(app.indexOf('padding: 10px 24px 14px') < app.indexOf('env(safe-area-inset-top)'), '備用 padding 要在 env 版本之前');
+  const overlay = css.match(/\.overlay\s*{([^}]*)}/)[1];
+  assert.match(overlay, /env\(safe-area-inset-bottom\)/);
+  assert.match(html, /viewport-fit=cover/);
+});

@@ -48,6 +48,11 @@ function later(fn, ms) {
     fn();
   }, ms);
   timers.add(id);
+  return id;
+}
+function cancelLater(id) {
+  clearTimeout(id);
+  timers.delete(id);
 }
 function clearTimers() {
   timers.forEach(clearTimeout);
@@ -182,7 +187,8 @@ function showHint(q) {
 
 els.choices.addEventListener('click', (event) => {
   const car = event.target.closest('.car');
-  if (!car || !run || car.classList.contains('shake') || car.classList.contains('flying')) return;
+  // 搖動中的點擊照常計算（第二次點錯就要出提示）；只有正在飛過去的那節不接受點選
+  if (!car || !run || car.classList.contains('flying')) return;
   // 進場動畫（換題那 0.3 秒）不能和搖動、飛行、淡出同時存在：一互動就先拿掉
   els.choices.classList.remove('enter');
   const result = run.pick(Number(car.dataset.value));
@@ -194,9 +200,15 @@ els.choices.addEventListener('click', (event) => {
   }
 });
 
+const shakeTimers = new WeakMap();
+
 function shakeCar(car) {
+  // 還在搖的時候又點錯：重新搖一次（減少動態時就是重新畫一下虛線外框），計時也重算
+  cancelLater(shakeTimers.get(car));
+  car.classList.remove('shake');
+  void car.offsetWidth;
   car.classList.add('shake');
-  later(() => car.classList.remove('shake'), SHAKE_MS);
+  shakeTimers.set(car, later(() => car.classList.remove('shake'), SHAKE_MS));
 }
 
 function hitchCar(car, arrived) {
@@ -292,12 +304,21 @@ els.gear.addEventListener('pointerdown', (event) => {
 });
 ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((name) => els.gear.addEventListener(name, cancelHold));
 els.gear.addEventListener('contextmenu', (event) => event.preventDefault());
-// 鍵盤：按住 Enter／空白鍵 2 秒（按鍵重複送出的事件不重新計時）
+// 鍵盤：按住 Enter／空白鍵 2 秒（按鍵重複送出的事件不重新計時）。
+// keyHeld：長按的那次按鍵還沒放開。設定打開後焦點會移到「關閉」，這次按鍵的重複事件和放開都不能算成按下「關閉」。
+let keyHeld = false;
+const isActivateKey = (event) => event.key === 'Enter' || event.key === ' ';
 els.gear.addEventListener('keydown', (event) => {
-  if ((event.key === 'Enter' || event.key === ' ') && !event.repeat) {
+  if (isActivateKey(event) && !event.repeat) {
     event.preventDefault();
+    keyHeld = true;
     startHold();
   }
+});
+document.addEventListener('keyup', (event) => {
+  if (!isActivateKey(event)) return;
+  if (keyHeld && !els.settings.hidden) event.preventDefault(); // 空白鍵的點擊發生在放開那一下
+  keyHeld = false;
 });
 els.gear.addEventListener('keyup', (event) => {
   if (event.key === 'Enter' || event.key === ' ') cancelHold();
@@ -428,6 +449,10 @@ els.settingsClose.addEventListener('click', () => {
 
 document.addEventListener('keydown', (event) => {
   if (els.settings.hidden) return;
+  if (isActivateKey(event) && (event.repeat || keyHeld)) {
+    event.preventDefault(); // 按住不放的重複按鍵不能點到按鈕；放開再按才算
+    return;
+  }
   if (event.key === 'Escape') {
     closeSettings();
     return;

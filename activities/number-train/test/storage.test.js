@@ -31,6 +31,8 @@ const goodRecord = (n = 0) => ({
   hintsUsed: 2,
 });
 
+test.beforeEach(() => resetMemoryFallback());
+
 test('設定：沒有資料時回預設值', () => {
   resetMemoryFallback();
   assert.deepEqual(loadSettings(fakeStorage()), DEFAULT_SETTINGS);
@@ -145,4 +147,53 @@ test('紀錄：不合格的新紀錄不會被存進去', () => {
   addRecord({ date: 'x', range: 20, ops: 'mix', firstTryCorrect: 1, hintsUsed: 1 }, s);
   assert.equal(s.data.has(RECORDS_KEY), false);
   assert.deepEqual(loadRecords(s), []);
+});
+
+// 外部審查 #1：容量滿了（setItem 丟 QuotaExceededError）但 getItem 還讀得到舊資料時，
+// 這一頁讀回來要以「這一頁寫過的值」為準，不能退回舊資料。
+function quotaFullStorage(initial = {}) {
+  const base = fakeStorage(initial);
+  return {
+    ...base,
+    setItem() {
+      const err = new Error('The quota has been exceeded.');
+      err.name = 'QuotaExceededError';
+      throw err;
+    },
+  };
+}
+
+test('寫入失敗（容量滿）：剛存的設定，這一頁再讀得到新值，不是舊資料', () => {
+  const s = quotaFullStorage({ [SETTINGS_KEY]: JSON.stringify({ range: 20, ops: 'mix', choices: 3, speak: false }) });
+  const saved = saveSettings({ range: 10, ops: 'sub', choices: 2, speak: true }, s);
+  assert.deepEqual(saved, { range: 10, ops: 'sub', choices: 2, speak: true });
+  assert.deepEqual(loadSettings(s), { range: 10, ops: 'sub', choices: 2, speak: true });
+});
+
+test('寫入失敗（容量滿）：剛新增的每一筆紀錄，這一頁再讀都在，舊紀錄也還在', () => {
+  const s = quotaFullStorage({ [RECORDS_KEY]: JSON.stringify([goodRecord(0)]) });
+  addRecord(goodRecord(1), s);
+  addRecord(goodRecord(2), s);
+  assert.deepEqual(loadRecords(s), [goodRecord(0), goodRecord(1), goodRecord(2)]);
+});
+
+test('寫入失敗之後恢復正常：寫進 localStorage，不再用記憶體備份', () => {
+  const s = quotaFullStorage();
+  saveSettings({ range: 10, ops: 'add', choices: 2, speak: false }, s);
+  const healthy = fakeStorage();
+  saveSettings({ range: 20, ops: 'sub', choices: 3, speak: false }, healthy);
+  assert.deepEqual(loadSettings(healthy), { range: 20, ops: 'sub', choices: 3, speak: false });
+  assert.equal(JSON.parse(healthy.data.get(SETTINGS_KEY)).ops, 'sub');
+});
+
+test('讀取和寫入都丟例外：這一頁寫過的設定與紀錄仍讀得到', () => {
+  const broken = {
+    getItem() { throw new Error('SecurityError'); },
+    setItem() { throw new Error('SecurityError'); },
+  };
+  saveSettings({ range: 10, ops: 'sub', choices: 2, speak: true }, broken);
+  addRecord(goodRecord(1), broken);
+  addRecord(goodRecord(2), broken);
+  assert.deepEqual(loadSettings(broken), { range: 10, ops: 'sub', choices: 2, speak: true });
+  assert.deepEqual(loadRecords(broken), [goodRecord(1), goodRecord(2)]);
 });

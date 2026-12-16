@@ -21,7 +21,9 @@
   --train-h: clamp(128px, calc(var(--u) * 21), 190px);
   --hint-h: clamp(98px, calc(var(--u) * 14.5), 136px);
   --cell: clamp(30px, calc(var(--u) * 4.9), 44px);
-  --q-size: clamp(48px, min(calc(var(--u) * 7.6), 5.6vw), 82px);
+  --engine-w: clamp(330px, 40vw, 470px);
+  /* 題目字級：不小於 48px；也不能大到「20 − 20 = ?」（約 5.9 個字寬）超出銘牌（車頭寬 − 左右邊距與外框約 74px） */
+  --q-size: clamp(48px, min(calc(var(--u) * 7.6), 5.6vw, calc((var(--engine-w) - 74px) / 5.9)), 82px);
   --font: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", "Heiti TC", system-ui, sans-serif;
 }
 @supports (height: 1dvh) {
@@ -62,6 +64,12 @@ button {
   flex-direction: column;
   gap: 12px;
   padding: 10px 24px 14px;
+  /* iPad 橫放：瀏覽器邊角、home indicator 不能壓到畫面（viewport-fit=cover）。上一行是不支援 env() 時的備用值 */
+  padding:
+    max(10px, env(safe-area-inset-top))
+    max(24px, env(safe-area-inset-right))
+    max(14px, env(safe-area-inset-bottom))
+    max(24px, env(safe-area-inset-left));
   overflow: auto; /* 只有畫面小於 1024×600 這類情況才會出現捲動 */
 }
 
@@ -142,7 +150,7 @@ button {
 .engine {
   position: relative;
   flex: none;
-  width: clamp(330px, 37vw, 450px);
+  width: var(--engine-w);
   height: 100%;
 }
 .engine-body {
@@ -383,6 +391,11 @@ button {
   align-items: center;
   justify-content: center;
   padding: 16px;
+  padding:
+    max(16px, env(safe-area-inset-top))
+    max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
   background: rgba(27, 37, 64, 0.6);
 }
 .dialog {
