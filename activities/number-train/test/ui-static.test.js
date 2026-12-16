@@ -44,6 +44,7 @@ test('文字和背景對比 ≥ 4.5:1（逐組算）', () => {
     ['ink', 'car-0', '車廂 0 的數字'],
     ['ink', 'car-1', '車廂 1 的數字'],
     ['ink', 'car-2', '車廂 2 的數字'],
+    ['ink', 'note-bg', 'QR 視窗「這是本機網址」提示'],
   ];
   for (const [fg, bg, label] of pairs) {
     assert.ok(v[fg] && v[bg], `style.css 缺少 --${fg} 或 --${bg}`);
@@ -84,7 +85,7 @@ test('iPad Safari：touch-action: manipulation、不靠 hover', () => {
 
 test('按鈕與車廂最小 88×88，題目字 ≥ 48px', () => {
   assert.match(css, /\.btn\s*{[^}]*min-width:\s*88px;[^}]*min-height:\s*88px/);
-  assert.match(css, /\.gear\s*{[^}]*width:\s*88px;[^}]*height:\s*88px/);
+  assert.match(css, /\.hold-btn\s*{[^}]*width:\s*88px;[^}]*height:\s*88px/); // 齒輪和 QR 按鈕共用
   assert.match(css, /\.car\s*{[^}]*min-height:\s*11\d+px/);
   assert.match(css, /--q-size:\s*clamp\(48px/);
 });
@@ -99,7 +100,7 @@ test('不連外部資源、不用圖片檔', () => {
 test('index.html 用相對路徑載入，檔案都存在；import 的檔案都存在', () => {
   assert.match(html, /<script type="module" src="src\/main\.js">/);
   assert.match(html, /<link rel="stylesheet" href="src\/style\.css">/);
-  for (const p of ['src/main.js', 'src/style.css', 'src/questions.js', 'src/storage.js', 'src/game.js']) {
+  for (const p of ['src/main.js', 'src/style.css', 'src/questions.js', 'src/storage.js', 'src/game.js', 'src/hold.js', 'src/qr.js', 'src/share-url.js', 'src/vendor/qrcode-generator.js']) {
     assert.ok(existsSync(resolve(gameDir, p)), `缺少 ${p}`);
   }
   for (const m of mainJs.matchAll(/from '(\.\/[\w.-]+)'/g)) {
@@ -167,10 +168,11 @@ test('第 2 條：搖動中的點擊照常計算，只有「正在飛」的車�
 });
 
 test('第 3 條：按住 Enter／空白鍵長按齒輪，設定打開後重複的按鍵不能點到「關閉」', () => {
-  assert.match(mainJs, /let keyHeld = false/);
+  // 長按搬到共用的 hold.js 之後，keyHeld 放在長按群組（見 hold.test.js 的行為測試）；這裡只確認視窗層還在擋
+  assert.match(read('src/hold.js'), /keyHeld/);
   const keydown = mainJs.match(/document\.addEventListener\('keydown'[\s\S]*?\n}\);/)[0];
-  assert.match(keydown, /isActivateKey\(event\) && \(event\.repeat \|\| keyHeld\)[\s\S]*preventDefault/);
-  assert.match(mainJs, /document\.addEventListener\('keyup'[\s\S]*keyHeld[\s\S]*preventDefault/);
+  assert.match(keydown, /isActivateKey\(event\) && \(event\.repeat \|\| holdGroup\.keyHeld\)[\s\S]*preventDefault/);
+  assert.match(mainJs, /document\.addEventListener\('keyup'[\s\S]*holdGroup\.keyHeld[\s\S]*preventDefault/);
 });
 
 test('第 4 條：題目字級受車頭寬度限制（最長的「20 − 20 = ?」放得進銘牌），仍不小於 48px', () => {
@@ -189,4 +191,66 @@ test('第 5 條：用 env(safe-area-inset-*) 留安全邊距（iPad 橫放的 ho
   const overlay = css.match(/\.overlay\s*{([^}]*)}/)[1];
   assert.match(overlay, /env\(safe-area-inset-bottom\)/);
   assert.match(html, /viewport-fit=cover/);
+});
+
+// ---- 第三輪（#25）：QR Code 按鈕 ----
+
+test('QR：齒輪和 QR 按鈕共用同一個長按函式，長按狀態不靠 CSS class', () => {
+  const holdJs = read('src/hold.js').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/.*$/gm, '');
+  assert.ok(!/classList|className|getAttribute\(['"]class/.test(holdJs), 'hold.js 不能用 class 當狀態');
+  assert.equal((mainJs.match(/attachHold\(/g) || []).length, 2, '齒輪與 QR 按鈕各接一次，沒有複製第二套');
+  assert.ok(!/requestAnimationFrame|HOLD_MS|RING_LENGTH/.test(mainJs), 'main.js 不再自己實作長按');
+  // 哪個視窗開著放在 JS 變數，不是看 hidden／class
+  assert.match(mainJs, /let openName = null/);
+  assert.ok(!/classList\.(contains|toggle)\('(open|show|active)'\)/.test(mainJs));
+});
+
+test('QR：按鈕有 aria-label；視窗是 dialog 且有標題；QR 圖有替代文字；網址文字可換行', () => {
+  assert.match(html, /<button id="qr-btn"[^>]*aria-label="顯示 QR Code，長按 2 秒"/);
+  assert.match(html, /<div class="dialog qr-dialog" role="dialog" aria-modal="true" aria-labelledby="qr-title">/);
+  assert.match(html, /<h2 id="qr-title">/);
+  assert.match(html, /<div class="qr-img" id="qr-img" role="img" aria-label="[^"]+">/);
+  assert.match(mainJs, /qrImg\.setAttribute\('aria-label'/);
+  assert.match(css, /\.qr-url\s*{[^}]*overflow-wrap:\s*anywhere/);
+});
+
+test('QR：圖不小於 240px；視窗與長按按鈕沒有動畫或轉場', () => {
+  assert.match(css, /--qr-size:\s*clamp\(240px,/);
+  for (const sel of ['.overlay', '.dialog', '.qr-dialog', '.qr-img', '.hold-btn', '.ring']) {
+    const rule = css.match(new RegExp(`${sel.replace('.', '\\.')}\\s*{([^}]*)}`));
+    if (rule) assert.ok(!/animation|transition/.test(rule[1]), `${sel} 不該有動畫或轉場`);
+  }
+});
+
+test('QR：本機網址提示的文字與顯示邏輯只依 shareInfo().isLocal', () => {
+  assert.match(mainJs, /qrLocal\.hidden = !isLocal/);
+  assert.match(mainJs, /shareInfo\(window\.location\.href\)/);
+});
+
+// ---- 第四輪（#29）：換題後短暫不接受選答 ----
+
+test('連點：點車廂會先看鎖定；只在答對換下一題時鎖，到站與開新一班不鎖；重複的鍵盤事件被擋', () => {
+  const handler = mainJs.match(/els\.choices\.addEventListener\('click'[\s\S]*?\n}\);/)[0];
+  assert.match(handler.match(/if \(!car[^\n]*\) return;/)[0], /answerLock\.isLocked\(\)/);
+  const finish = mainJs.match(/const finish = \(\) => {[\s\S]*?\n  };/)[0];
+  assert.match(finish, /arrive\(\);[\s\S]*else {[\s\S]*answerLock\.lock\(\);[\s\S]*showNextQuestion\(\)/, '只有換下一題前才鎖');
+  assert.match(mainJs.match(/function startRun\(\) {[\s\S]*?\n}/)[0], /answerLock\.reset\(\)/);
+  assert.match(mainJs, /els\.choices\.addEventListener\('keydown'[\s\S]*event\.repeat[\s\S]*preventDefault/);
+  const lockLines = mainJs.split('\n').filter((l) => /answerLock/.test(l) && !/^\s*\/\//.test(l));
+  assert.ok(lockLines.length >= 4);
+  // 鎖定與否由 answerLock.isLocked() 決定；不能拿 class 當鎖（點擊守衛那一行本來就同時看 flying 的 class，那是另一件事）
+  assert.ok(!lockLines.some((l) => /classList\.(add|toggle)\([^)]*lock/i.test(l)), '鎖定狀態不靠 class');
+});
+
+// ---- 第五輪（#33）：到站那一下的連點／按住的 Enter 不能直接按到「再開一班」----
+
+test('到站：arrive 會鎖「再開一班」，點擊先看鎖，重複的按鍵被擋；startRun 解鎖', () => {
+  const st = Number(mainJs.match(/const STATION_LOCK_MS = (\d+)/)[1]);
+  assert.ok(st >= 400 && st <= 800, `STATION_LOCK_MS=${st}`);
+  assert.match(mainJs, /const stationLock = createAnswerLock\(\{ lockMs: STATION_LOCK_MS \}\)/);
+  assert.match(mainJs.match(/function arrive\(\) {[\s\S]*?\n}/)[0], /stationLock\.lock\(\)/);
+  const click = mainJs.match(/els\.again\.addEventListener\('click'[\s\S]*?\n}\);/)[0];
+  assert.match(click, /if \(stationLock\.isLocked\(\)\) return;[\s\S]*startRun\(\)/);
+  assert.match(mainJs, /els\.again\.addEventListener\('keydown'[\s\S]*event\.repeat[\s\S]*preventDefault/);
+  assert.match(mainJs.match(/function startRun\(\) {[\s\S]*?\n}/)[0], /stationLock\.reset\(\)/);
 });
